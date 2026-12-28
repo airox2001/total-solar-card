@@ -7,7 +7,7 @@ An animated Home Assistant card that shows where your home's power comes from an
 **sun, grid, battery and house**, with live weather, the appliances that are running,
 and **what the solar panels are saving you and the grid is costing you, in € per hour**.
 
-![Total Solar Card at midday: solar power the house and charges the battery](images/total-solar-day.png)
+![Total Solar Card at midday: solar powers the house and charges the battery](images/total-solar-day.png)
 
 > **Renamed in 2.0.0.** Until 1.2.0 this card was called *Solar Flow Card*, with the file `casa-energia-card.js`
 > and the type `custom:casa-energia-card`. That old type still works: the card registers it as an alias,
@@ -19,7 +19,7 @@ and **what the solar panels are saving you and the grid is costing you, in € p
 
 - **Animated power flows** between sun, grid, inverter, battery and house: the dots move faster when more power flows
 - **House power**, split between solar (through the inverter) and grid
-- **Battery** level, charging or discharging power, capacity and time to full
+- **Battery** level, charging or discharging power, capacity, time to full while charging and **time left before the inverter cuts the battery off** while discharging
 - **Live weather**: animated sky (sun, clouds, rain, snow, fog, storm, stars at night), temperature with a frosty thermometer below 5°, wind speed and direction with a spinning turbine
 - **Clock and date**, and the moon instead of the sun at night
 - **Appliances** that are using power, sorted by watts, plus *Altro* (everything else)
@@ -33,6 +33,44 @@ After sunset (from `sun.sun`, which Home Assistant has by default) and with no s
 With a `weather` entity the sky follows the forecast: here a clear night, with the house running on the grid.
 
 ![Total Solar Card at night: the house runs on the grid](images/total-solar-night.png)
+
+## Time to cutoff (new in 2.1.0)
+
+While the battery is **discharging**, the box under the battery shows how long it can still power the house
+before it reaches the inverter's shutdown level, and at what time: *Stacco al 12%* (cutoff at 12 %),
+*2 h 38 min*, *at 22:53*. The time follows what the house is using right now, so it shrinks when you switch on the oven
+and grows when you switch it off. The box is orange, and turns red when the battery is within 10 points of the cutoff.
+While the battery is **charging**, the same box shows the time to 100 % (`charge_time`), in green.
+
+![Total Solar Card in the evening: the battery runs the house, 2 h 38 min left before the cutoff at 12 %](images/total-solar-discharge.png)
+
+The card shows the text of the sensor you give it in `discharge_time`. A text like `2 h 38 min (at 22:53)`
+is split in two lines: the part in brackets goes on the second line.
+Most inverters do not provide this value, so the easiest way is a template sensor
+in YAML as below, or in the UI (Settings → Devices & services → Helpers → Create helper → Template → Template sensor,
+pasting only the lines under `state: >`):
+
+```yaml
+template:
+  - sensor:
+      - name: Battery time to cutoff
+        unique_id: battery_time_to_cutoff
+        state: >
+          {% set soc = states('sensor.battery_soc') | float(0) %}
+          {% set cutoff = states('number.battery_shutdown_soc') | float(12) %}
+          {% set kwh = states('sensor.battery_capacity') | float(0) %}
+          {% set w = states('sensor.battery_discharge_power') | float(0) %}
+          {% if w > 50 and soc > cutoff and kwh > 0 %}
+            {% set m = ((soc - cutoff) / 100 * kwh * 1000 / w * 60) | round(0) | int %}
+            {% set at = now() + timedelta(minutes=m) %}
+            {{ ((m // 60) ~ ' h ' if m >= 60 else '') ~ (m % 60) ~ ' min (at ' ~ at.strftime('%H:%M') ~ ')' }}
+          {% else %}
+            —
+          {% endif %}
+```
+
+Replace the four entities with yours. If your battery capacity is in **Ah**, use `Ah × battery voltage ÷ 1000` for `kwh`.
+If your inverter has no entity for the shutdown level, write the number instead (`{% set cutoff = 12 %}`).
 
 ## Installation
 
@@ -91,7 +129,9 @@ The house total is `load + grid`.
 | `battery_charge` / `battery_discharge` | — | Battery charge and discharge power (W, both positive) |
 | `battery_power` | — | Instead of the two above: one sensor, negative = charging, positive = discharging |
 | `battery_capacity` | — | Sensor with the battery capacity (kWh) |
-| `charge_time` | — | Entity whose state is shown as the time to 100 % |
+| `charge_time` | — | Entity whose state is shown as the time to 100 % while the battery is charging |
+| `discharge_time` | — | Entity whose state is shown as the time left before the cutoff while the battery is discharging (see *Time to cutoff*) |
+| `shutdown_soc` | — | Battery level (%) at which the inverter cuts the battery off: a number (`12`) or an entity (`number.battery_shutdown_soc`). Shown as *Stacco al 12%*; the box turns red within 10 points of it |
 | `daily_production` | — | Solar energy produced today (kWh) |
 | `weather` | — | `weather` entity: condition, animated sky and temperature |
 | `temperature` | — | Temperature sensor, used instead of the weather temperature |
@@ -120,6 +160,8 @@ battery_soc: sensor.battery_level
 battery_power: sensor.battery_power        # negative = charging
 battery_capacity: sensor.battery_capacity
 charge_time: sensor.battery_time_to_full
+discharge_time: sensor.battery_time_to_cutoff
+shutdown_soc: number.battery_shutdown_soc   # or a number, e.g. 12
 daily_production: sensor.pv_energy_today
 weather: weather.home
 temperature: sensor.outdoor_temperature
@@ -156,6 +198,8 @@ appliances:
 - A flow starts moving from 15 W. *Altro* appears when the rest of the house uses at least 10 W.
 - The card fills the whole width of a sections dashboard and keeps a 5 : 3 shape; a second row of appliances goes below it.
 - card-mod styles are kept when the card redraws.
+- The cutoff box appears only while the battery is discharging (from 15 W) and `discharge_time` exists; without `discharge_time` the card works as before.
+- The template above is an estimate: it assumes the house keeps using the same power. Inverters often keep a small reserve, so the real cutoff can come a little earlier or later.
 
 ---
 
@@ -167,6 +211,11 @@ con il meteo dal vivo, gli elettrodomestici accesi e quanto ti fa risparmiare il
 **Nome nuovo dalla 2.0.0:** fino alla 1.2.0 si chiamava *Solar Flow Card* (file `casa-energia-card.js`).
 Il vecchio `type: custom:casa-energia-card` funziona ancora, quindi le plance già fatte non vanno toccate.
 Per le schede nuove usa `type: custom:total-solar-card`.
+
+**Novità della 2.1.0:** mentre la batteria si scarica, il riquadro sotto la batteria mostra quanto manca allo stacco
+(*Stacco al 12%*, il tempo e l'ora), e cambia con il consumo del momento; diventa rosso a 10 punti dallo stacco.
+In carica resta il tempo per arrivare al 100%. Opzioni nuove: `discharge_time` (un sensore di testo, ad esempio il
+sensore template qui sopra) e `shutdown_soc` (un numero o un'entità con la soglia di stacco dell'inverter).
 
 **Installazione:** Impostazioni → Marketplace → **Add from link** con `https://github.com/airox2001/total-solar-card` (tipo: Dashboard).
 Con HACS (Home Assistant 2026.10 e precedenti): HACS → ⋮ → Repository personalizzati, stesso link, categoria **Dashboard**.
@@ -181,6 +230,9 @@ pv: sensor.potenza_fotovoltaico
 load: sensor.potenza_inverter_casa
 grid: sensor.potenza_rete
 battery_soc: sensor.batteria
+battery_discharge: sensor.potenza_scarica_batteria
+discharge_time: sensor.tempo_allo_stacco   # sensore template, vedi sopra
+shutdown_soc: 12
 weather: weather.casa
 price: 0.30
 ```

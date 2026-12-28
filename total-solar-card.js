@@ -1,7 +1,9 @@
 /* Total Solar Card (total-solar-card) — scheda flusso energia (Sole / Rete / Batteria / Casa).
  * Fino alla 1.2.0 si chiamava casa-energia-card: quel nome resta registrato come alias,
- * così le plance con `type: custom:casa-energia-card` continuano a funzionare. */
-const CE_VERSION = "2.0.0";
+ * così le plance con `type: custom:casa-energia-card` continuano a funzionare.
+ * 2.1.0: con `discharge_time` (e `shutdown_soc`), mentre la batteria si scarica il riquadro sotto la batteria
+ * mostra quanto manca alla soglia di stacco; in carica resta il tempo per arrivare al 100%. */
+const CE_VERSION = "2.1.0";
 
 const CE_METEO = {
   "clear-night": "sereno", cloudy: "nuvoloso", exceptional: "eccezionale", fog: "nebbia",
@@ -248,7 +250,7 @@ class TotalSolarCard extends HTMLElement {
 <div class="lbl" style="left:83%;top:64%;transform:translate(-50%,-50%)"><div style="font-size:1.6cqw;font-weight:600" id="bat-soc"></div></div>
 <div class="lbl" style="left:89.5%;top:62%;text-align:left;transform:translate(0,-50%)">
   <div class="cap">Batteria</div><div class="val" id="bat-v">—</div><div class="sub bat-st" id="bat-st"></div><div class="sub" id="bat-s"></div></div>
-<div id="ch-box" style="position:absolute;left:89.5%;top:71%;padding:.5cqw .8cqw;border-radius:1cqw;background:rgba(255,255,255,.8);border:.12cqw solid #8ce99a;font-size:1cqw;line-height:1.25;display:none"><div style="opacity:.6">Carica al 100%</div><div style="font-size:1.3cqw;font-weight:600;color:#2f9e44" id="ch-time">—</div></div>
+<div id="ch-box" style="position:absolute;right:1.2%;top:71%;padding:.5cqw .9cqw;border-radius:1cqw;background:rgba(255,255,255,.8);border:.12cqw solid #8ce99a;font-size:1cqw;line-height:1.25;white-space:nowrap;display:none"><div style="display:flex;align-items:center;gap:.4cqw"><ha-icon id="ch-ic" icon="mdi:battery-charging-high" style="--mdc-icon-size:2.2cqw;color:#2f9e44;flex:none"></ha-icon><div><div style="opacity:.6" id="ch-cap">Carica al 100%</div><div style="font-size:1.3cqw;font-weight:600;color:#2f9e44" id="ch-time">—</div><div style="opacity:.75;font-size:.95cqw" id="ch-sub"></div></div></div></div>
 
 <div class="lbl" style="left:50%;top:57%"><div class="cap">Casa</div><div id="casa-v">—</div></div>
 <div class="lbl split fv" style="left:44%;top:75.2%"><div class="cap">Fotovoltaico</div><div class="val" id="casa-fv">—</div></div>
@@ -417,7 +419,31 @@ class TotalSolarCard extends HTMLElement {
     const cap = this._num(c.battery_capacity);
     this._set("bat-s", cap === null ? "" : `${cap.toString().replace(".", ",")} kWh`);
     const ctb = this.shadowRoot.getElementById("ch-box");
-    if (ctb) { const cts = c.charge_time && h.states[c.charge_time]; ctb.style.display = cts ? "" : "none"; if (cts) this._set("ch-time", cts.state); }
+    if (ctb) {
+      const cts = c.charge_time && h.states[c.charge_time];
+      const dts = c.discharge_time && h.states[c.discharge_time];
+      const scarica = !!dts && dis >= TH && !(chg >= TH);
+      const box = scarica ? dts : cts;
+      ctb.style.display = box ? "" : "none";
+      if (box) {
+        const stacco = typeof c.shutdown_soc === "number" ? c.shutdown_soc : this._num(c.shutdown_soc);
+        const vicino = scarica && soc !== null && stacco !== null && soc <= stacco + 10;
+        const col = scarica ? (vicino ? "#e03131" : "#e8590c") : "#2f9e44";
+        ctb.style.borderColor = scarica ? (vicino ? "#ffa8a8" : "#ffc078") : "#8ce99a";
+        this._set("ch-cap", scarica ? (stacco !== null ? `Stacco al ${Math.round(stacco)}%` : "Fino allo stacco") : "Carica al 100%");
+        const mt = String(box.state).match(/^(.*?)\s*\((.+)\)\s*$/);
+        this._set("ch-time", mt ? mt[1] : box.state);
+        this._set("ch-sub", mt ? mt[2] : "");
+        const ct = this.shadowRoot.getElementById("ch-time");
+        if (ct) ct.style.color = col;
+        const ic = this.shadowRoot.getElementById("ch-ic");
+        if (ic) {
+          const icona = scarica ? "mdi:battery-clock-outline" : "mdi:battery-charging-high";
+          if (ic.getAttribute("icon") !== icona) ic.setAttribute("icon", icona);
+          ic.style.color = col;
+        }
+      }
+    }
 
     // Casa
     const fvCasa = load || 0, enCasa = grid || 0;
