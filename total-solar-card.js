@@ -3,7 +3,8 @@
  * così le plance con `type: custom:casa-energia-card` continuano a funzionare.
  * 2.1.0: con `discharge_time` (e `shutdown_soc`), mentre la batteria si scarica il riquadro sotto la batteria
  * mostra quanto manca alla soglia di stacco; in carica resta il tempo per arrivare al 100%. */
-const CE_VERSION = "2.1.0";
+const CE_VERSION = "2.1.1";
+const CE_ESC = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 
 const CE_METEO = {
   "clear-night": "sereno", cloudy: "nuvoloso", exceptional: "eccezionale", fog: "nebbia",
@@ -390,7 +391,7 @@ class TotalSolarCard extends HTMLElement {
     const price = c.price_entity ? this._num(c.price_entity) : (c.price !== undefined ? parseFloat(c.price) : null);
     const mg = this.shadowRoot.getElementById("m-grid"), ms = this.shadowRoot.getElementById("m-sun");
     if (price !== null && !isNaN(price)) {
-      const cur = c.currency || "€", m = (v) => `${v.toFixed(2).replace(".", ",")} ${cur}`;
+      const cur = CE_ESC(c.currency || "€"), m = (v) => `${v.toFixed(2).replace(".", ",")} ${cur}`;
       const onGrid = (grid || 0) >= TH;
       const gTot = c.grid_cost_total ? this._num(c.grid_cost_total) : null;
       const sTot = c.savings_total ? this._num(c.savings_total) : null;
@@ -486,17 +487,17 @@ class TotalSolarCard extends HTMLElement {
       }).join("");
       const a2 = this.shadowRoot.getElementById("apps2");
       a2.innerHTML = row2.map((a) =>
-        `<div class="el"><div class="ic"><ha-icon icon="${a.icon || "mdi:power-plug"}"></ha-icon></div><span>${a.name || (h.states[a.entity] && h.states[a.entity].attributes.friendly_name) || a.entity}</span><b data-e="${a.entity}"></b></div>`
+        `<div class="el"><div class="ic"><ha-icon icon="${CE_ESC(a.icon || "mdi:power-plug")}"></ha-icon></div><span>${CE_ESC(a.name || (h.states[a.entity] && h.states[a.entity].attributes.friendly_name) || a.entity)}</span><b data-e="${CE_ESC(a.entity)}"></b></div>`
       ).join("");
       a2.classList.toggle("on", row2.length > 0);
       this.shadowRoot.querySelector(".wrap").classList.toggle("two", row2.length > 0);
       this.shadowRoot.getElementById("apps").innerHTML = row1.map((a, i) =>
-        `<div class="el" style="left:${xs[i] / 10}%;top:85%"><div class="ic"><ha-icon icon="${a.icon || "mdi:power-plug"}"></ha-icon></div><span>${a.name || (h.states[a.entity] && h.states[a.entity].attributes.friendly_name) || a.entity}</span><b data-e="${a.entity}"></b></div>`
+        `<div class="el" style="left:${xs[i] / 10}%;top:85%"><div class="ic"><ha-icon icon="${CE_ESC(a.icon || "mdi:power-plug")}"></ha-icon></div><span>${CE_ESC(a.name || (h.states[a.entity] && h.states[a.entity].attributes.friendly_name) || a.entity)}</span><b data-e="${CE_ESC(a.entity)}"></b></div>`
       ).join("");
     }
     const appG = this.shadowRoot.querySelectorAll("#f-app g.app");
     list.forEach((a, i) => {
-      const b = this.shadowRoot.querySelector(`b[data-e="${a.entity}"]`);
+      const b = [...this.shadowRoot.querySelectorAll("b[data-e]")].find((x) => x.dataset.e === String(a.entity));
       if (b) { const t = this._fmt(a.w); if (b.textContent !== t) b.textContent = t; }
       if (appG[i]) {
         appG[i].classList.add("on");
