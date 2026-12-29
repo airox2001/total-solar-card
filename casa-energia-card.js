@@ -1,5 +1,5 @@
-/* casa-energia-card — scheda flusso energia (Sole / Enel / Batteria / Casa) */
-const CE_VERSION = "1.2.1";
+/* casa-energia-card — scheda flusso energia (Sole / Rete / Batteria / Casa) */
+const CE_VERSION = "1.2.2";
 const CE_ESC = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 
 const CE_METEO = {
@@ -14,7 +14,7 @@ const CE_MESI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "
 class CasaEnergiaCard extends HTMLElement {
   static getStubConfig() {
     return {
-      pv: "sensor.deye_pv_power", grid: "sensor.enel_potenza", load: "sensor.deye_load_power",
+      pv: "sensor.deye_pv_power", grid: "sensor.grid_power", load: "sensor.deye_load_power",
       battery_soc: "sensor.deye_battery", battery_charge: "sensor.batteria_deye_potenza_carica",
       battery_discharge: "sensor.batteria_deye_potenza_scarica", weather: "weather.casa",
     };
@@ -22,7 +22,7 @@ class CasaEnergiaCard extends HTMLElement {
 
   setConfig(config) {
     if (!config.pv || !config.load) throw new Error("Servono almeno 'pv' e 'load'");
-    this._config = { appliance_min_w: 5, appliances: [], grid_name: "Enel", ...config };
+    this._config = { appliance_min_w: 5, appliances: [], grid_name: "", ...config };
     this._config.row_size = this._config.row_size || 7;
     this._config.max_appliances = Math.max(this._config.max_appliances || 0, this._config.row_size * 2);
     this._built = false;
@@ -177,7 +177,7 @@ class CasaEnergiaCard extends HTMLElement {
     <clipPath id="batClip"><rect x="806" y="336" width="48" height="108" rx="12"/></clipPath>
   </defs>
 
-  <!-- Enel → casa -->
+  <!-- Rete → casa -->
   <g id="f-grid" stroke="#3b82f6">
     <path class="base" d="M208,236 C310,236 285,402 380,402"/>
     <path class="glow" d="M208,236 C310,236 285,402 380,402"/>
@@ -216,7 +216,7 @@ class CasaEnergiaCard extends HTMLElement {
   <path d="M450,240 L441,227 M424,259 L415,246" stroke="#ffffff" stroke-opacity=".7" stroke-width="1.4"/>
   <line x1="398" y1="425" x2="602" y2="425" stroke="#2a2a3a" stroke-opacity=".15" stroke-width="1.5"/>
 
-  <!-- Traliccio Enel -->
+  <!-- Traliccio rete -->
   <g stroke="#3b5bdb" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round" transform="translate(170,222)">
     <path d="M0,-34 L-14,30 M0,-34 L14,30 M-20,-18 L20,-18 M-14,-4 L14,-4 M-9,-18 L9,-4 M9,-18 L-9,-4 M-10,12 L10,12 M-12,30 L12,30"/>
   </g>
@@ -240,7 +240,7 @@ class CasaEnergiaCard extends HTMLElement {
 <div class="lbl" style="left:50%;top:21.7%"><div id="sole-v">—</div><div id="sole-c">SOLE</div></div>
 <div class="lbl" style="left:83%;top:81%"><div class="sub">Prodotto oggi</div><div style="font-size:1.5cqw;font-weight:600;color:#d9480f" id="prod-oggi">—</div></div>
 
-<div class="lbl" style="left:17%;top:51%"><div class="cap" id="enel-c">Rete Enel</div><div class="val" id="enel-v">—</div><div class="sub" id="enel-s"></div></div>
+<div class="lbl" style="left:17%;top:51%"><div class="cap" id="rete-c">Rete</div><div class="val" id="rete-v">—</div><div class="sub" id="rete-s"></div></div>
 
 <div class="lbl" style="left:83%;top:64%;transform:translate(-50%,-50%)"><div style="font-size:1.6cqw;font-weight:600" id="bat-soc"></div></div>
 <div class="lbl" style="left:89.5%;top:62%;text-align:left;transform:translate(0,-50%)">
@@ -248,8 +248,8 @@ class CasaEnergiaCard extends HTMLElement {
 <div id="ch-box" style="position:absolute;left:89.5%;top:71%;padding:.5cqw .8cqw;border-radius:1cqw;background:rgba(255,255,255,.8);border:.12cqw solid #8ce99a;font-size:1cqw;line-height:1.25;display:none"><div style="opacity:.6">Carica al 100%</div><div style="font-size:1.3cqw;font-weight:600;color:#2f9e44" id="ch-time">—</div></div>
 
 <div class="lbl" style="left:50%;top:57%"><div class="cap">Casa</div><div id="casa-v">—</div></div>
-<div class="lbl split fv" style="left:44%;top:75.2%"><div class="cap">Fotovoltaico</div><div class="val" id="casa-fv">—</div></div>
-<div class="lbl split en" style="left:56%;top:75.2%"><div class="cap" id="casa-en-c">Enel</div><div class="val" id="casa-en">—</div></div>
+<div class="lbl split fv" style="left:44%;top:75.2%"><div class="cap">Inverter</div><div class="val" id="casa-fv">—</div></div>
+<div class="lbl split en" style="left:56%;top:75.2%"><div class="cap" id="casa-en-c">Rete</div><div class="val" id="casa-en">—</div></div>
 
 <div class="lbl" style="left:77.4%;top:60.3%;font-size:1.05cqw;font-weight:600;color:#2f9e44" id="bat-in"></div>
 <div class="lbl" style="left:77.4%;top:70.3%;font-size:1.05cqw;font-weight:600;color:#2f9e44" id="bat-out"></div>
@@ -373,12 +373,12 @@ class CasaEnergiaCard extends HTMLElement {
     const oggi = this._num(c.daily_production);
     this._set("prod-oggi", oggi === null ? "—" : `${oggi.toFixed(1).replace(".", ",")} kWh`);
 
-    // Enel
+    // Rete
     const gn = String(c.grid_name);
-    this._set("enel-c", `Rete ${gn}`);
-    this._set("casa-en-c", gn);
-    this._set("enel-v", this._fmt(grid));
-    this._set("enel-s", (grid || 0) >= TH ? `casa su ${gn}` : "non in uso");
+    this._set("rete-c", gn ? `Rete ${gn}` : "Rete");
+    this._set("casa-en-c", gn || "Rete");
+    this._set("rete-v", this._fmt(grid));
+    this._set("rete-s", (grid || 0) >= TH ? `casa su ${gn || "rete"}` : "non in uso");
 
     // Euro: quanto costa la rete e quanto risparmia il fotovoltaico, adesso
     const price = c.price_entity ? this._num(c.price_entity) : (c.price !== undefined ? parseFloat(c.price) : null);
@@ -480,6 +480,6 @@ class CasaEnergiaCard extends HTMLElement {
 if (!customElements.get("casa-energia-card")) {
   customElements.define("casa-energia-card", CasaEnergiaCard);
   window.customCards = window.customCards || [];
-  window.customCards.push({ type: "casa-energia-card", name: "Casa Energia", description: "Flusso energia Sole / Enel / Batteria / Casa" });
+  window.customCards.push({ type: "casa-energia-card", name: "Casa Energia", description: "Flusso energia Sole / Rete / Batteria / Casa" });
   console.info(`%c CASA-ENERGIA-CARD %c ${CE_VERSION} `, "background:#ff922b;color:#fff", "background:#3b82f6;color:#fff");
 }

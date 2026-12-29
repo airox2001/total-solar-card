@@ -18,7 +18,7 @@ and **what the solar panels are saving you and the grid is costing you, in € p
 ## What it shows
 
 - **Animated power flows** between sun, grid, inverter, battery and house: the dots move faster when more power flows
-- **House power**, split between solar (through the inverter) and grid
+- **House power**, split between the inverter output (labelled *Inverter*) and the grid
 - **Battery** level, charging or discharging power, capacity, time to full while charging and **time left before the inverter cuts the battery off** while discharging
 - **Live weather**: animated sky (sun, clouds, rain, snow, fog, storm, stars at night), temperature with a frosty thermometer below 5°, wind speed and direction with a spinning turbine
 - **Clock and date**, and the moon instead of the sun at night
@@ -26,6 +26,34 @@ and **what the solar panels are saving you and the grid is costing you, in € p
 - **€ boxes**: the green *risparmio* box shows what solar is saving you right now, the red *spesa* box what the grid is costing you right now, each with an optional total
 
 The labels on the card are in **Italian**.
+
+## Styles (new in 2.2.0)
+
+The card comes in three styles, chosen with the `style` key. All three use **the same options**, so you can switch style
+by changing one line.
+
+- **`classic`** (default): the bright, illustrated look shown above. Leave `style` out and it looks as before (since 2.2.0 the house panel value from `load` is labelled *Inverter* instead of *Fotovoltaico*).
+- **`modern`**: a dark neon dashboard with a glowing sun or moon, cyan flows and a large digital clock.
+- **`military`**: an olive-green control panel with stencil labels, a radar-style sun dial and a status box
+  (*AUTONOMO* on solar, *A BATTERIA* on battery, *SU RETE* on the grid).
+
+`modern` and `military` switch between **day and night by themselves**: after sunset (from `sun.sun`) and with no
+solar power the sun becomes the moon and the colours and texts follow.
+
+![The modern and military styles, by day while the battery charges and at night while it discharges](images/styles-2.2.png)
+
+```yaml
+type: custom:total-solar-card
+style: modern            # classic (default) | modern | military
+pv: sensor.pv_power
+load: sensor.inverter_load_power
+grid: sensor.grid_power
+battery_soc: sensor.battery_soc
+battery_charge: sensor.battery_charge_power
+battery_discharge: sensor.battery_discharge_power
+weather: weather.home
+price: 0.30
+```
 
 ## Day and night
 
@@ -120,10 +148,11 @@ The house total is `load + grid`.
 
 | Option | Default | Meaning |
 |---|---|---|
+| `style` | `classic` | Look of the card: `classic`, `modern` or `military` (see *Styles*). Any other value shows `classic` |
 | `pv` | required | Solar power sensor (W) |
 | `load` | required | Power the inverter delivers to the house (W) |
 | `grid` | — | Power taken from the grid (W) |
-| `grid_name` | `Enel` | Name of your grid supplier shown on the card |
+| `grid_name` | empty (shows *Rete*) | Optional name of your grid supplier, shown on the card next to *Rete* |
 | `battery_soc` | — | Battery level (%) |
 | `battery_charge` / `battery_discharge` | — | Battery charge and discharge power (W, both positive) |
 | `battery_power` | — | Instead of the two above: one sensor, negative = charging, positive = discharging |
@@ -196,9 +225,16 @@ appliances:
   *risparmio* = watts the inverter gives the house ÷ 1000 × price, per hour, while the house is not taking power from the grid.
 - A flow starts moving from 15 W. *Altro* appears when the rest of the house uses at least 10 W.
 - The card fills the whole width of a sections dashboard and keeps a 5 : 3 shape; a second row of appliances goes below it.
-- card-mod styles are kept when the card redraws.
+- card-mod styles are kept when the card redraws. In `modern` and `military` the card draws its own frame and background, so card-mod has little to change there.
+- In `modern` and `military` an appliance without `name` shows only its watts; give each appliance a `name`.
 - The cutoff box appears only while the battery is discharging (from 15 W) and `discharge_time` exists; without `discharge_time` the card works as before.
 - The template above is an estimate: it assumes the house keeps using the same power. Inverters often keep a small reserve, so the real cutoff can come a little earlier or later.
+
+## Fonts
+
+The card makes no request to Google Fonts or any other server, so it works offline and on a local-only network.
+The `modern` style uses the Orbitron font, embedded in `total-solar-card.js` and licensed under the
+SIL Open Font License 1.1, see [OFL.txt](OFL.txt). The other texts use fonts already on your device.
 
 ---
 
@@ -215,6 +251,12 @@ Per le schede nuove usa `type: custom:total-solar-card`.
 (*Stacco al 12%*, il tempo e l'ora), e cambia con il consumo del momento; diventa rosso a 10 punti dallo stacco.
 In carica resta il tempo per arrivare al 100%. Opzioni nuove: `discharge_time` (un sensore di testo, ad esempio il
 sensore template qui sopra) e `shutdown_soc` (un numero o un'entità con la soglia di stacco dell'inverter).
+
+**Novità della 2.2.0: tre stili.** Con la chiave `style` scegli `classic` (predefinito, l'aspetto di sempre),
+`modern` (pannello scuro al neon) o `military` (quadro di comando verde oliva). Le opzioni sono le stesse per tutti e tre;
+nella casa il valore di `load` (uscita dell'inverter) ora si chiama *Inverter* (prima *Fotovoltaico*);
+`modern` e `military` passano da giorno a notte da soli (sole o luna, colori e testi). Il carattere Orbitron è incorporato
+nel file (licenza SIL OFL 1.1, vedi `OFL.txt`): nessuna richiesta a Google Fonts.
 
 **Installazione:** apri HACS (da Home Assistant 2026.11 è in Impostazioni → Marketplace) → cerca **Total Solar Card** → **Scarica** → ricarica il browser.
 A mano: copia `total-solar-card.js` in `/config/www/` e aggiungi la risorsa `/local/total-solar-card.js` (modulo JavaScript).
@@ -233,8 +275,9 @@ discharge_time: sensor.tempo_allo_stacco   # sensore template, vedi sopra
 shutdown_soc: 12
 weather: weather.casa
 price: 0.30
+style: military          # oppure classic (predefinito) o modern
 ```
 
 ## License
 
-MIT
+MIT (code), see [LICENSE](LICENSE). The embedded Orbitron font: SIL Open Font License 1.1, see [OFL.txt](OFL.txt).
