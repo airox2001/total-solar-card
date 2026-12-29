@@ -74,10 +74,9 @@ If your inverter has no entity for the shutdown level, write the number instead 
 
 ## Installation
 
-**Home Assistant Marketplace (2026.11 and newer):** Settings → Marketplace → **Add from link** with
-`https://github.com/airox2001/total-solar-card` (type: Dashboard), then install *Total Solar Card*.
-
-**HACS (2026.10 and older):** HACS → ⋮ → Custom repositories → `https://github.com/airox2001/total-solar-card`, category **Dashboard**, then install *Total Solar Card*.
+**HACS (recommended):** Total Solar Card is in the default HACS catalog.
+Open HACS → search for **Total Solar Card** → **Download** → refresh the browser.
+On Home Assistant 2026.11 and newer HACS is built in: you find it under **Settings → Marketplace**.
 
 **Manual:** copy `total-solar-card.js` to `/config/www/` and add the resource `/local/total-solar-card.js` (JavaScript module) in Settings → Dashboards → Resources.
 
@@ -87,7 +86,7 @@ If your inverter has no entity for the shutdown level, write the number instead 
 - Load **only one** of the two files as a resource. With a manual install, change the resource
   `/local/casa-energia-card.js` to `/local/total-solar-card.js`.
 - If you added the old link `https://github.com/airox2001/solar-flow-card` to HACS, GitHub forwards it to the new address.
-  If HACS does not show the update, remove the old custom repository and add the new link.
+  If HACS does not show the update, remove the old custom repository and install *Total Solar Card* from the HACS catalog.
 
 ## Configuration
 
@@ -217,8 +216,7 @@ Per le schede nuove usa `type: custom:total-solar-card`.
 In carica resta il tempo per arrivare al 100%. Opzioni nuove: `discharge_time` (un sensore di testo, ad esempio il
 sensore template qui sopra) e `shutdown_soc` (un numero o un'entità con la soglia di stacco dell'inverter).
 
-**Installazione:** Impostazioni → Marketplace → **Add from link** con `https://github.com/airox2001/total-solar-card` (tipo: Dashboard).
-Con HACS (Home Assistant 2026.10 e precedenti): HACS → ⋮ → Repository personalizzati, stesso link, categoria **Dashboard**.
+**Installazione:** apri HACS (da Home Assistant 2026.11 è in Impostazioni → Marketplace) → cerca **Total Solar Card** → **Scarica** → ricarica il browser.
 A mano: copia `total-solar-card.js` in `/config/www/` e aggiungi la risorsa `/local/total-solar-card.js` (modulo JavaScript).
 Tieni caricato **un solo** file: se avevi `/local/casa-energia-card.js`, sostituiscilo.
 
