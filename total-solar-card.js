@@ -4,8 +4,11 @@
  * 2.1.0: con `discharge_time` (e `shutdown_soc`), mentre la batteria si scarica il riquadro sotto la batteria
  * mostra quanto manca alla soglia di stacco; in carica resta il tempo per arrivare al 100%.
  * 2.2.0: chiave facoltativa `style`: classic (predefinito, aspetto di sempre), modern (HUD al neon) e military
- * (console tattica). Modern e military hanno giorno e notte (da sun.sun) e usano le stesse chiavi di classic. */
-const CE_VERSION = "2.2.1";
+ * (console tattica). Modern e military hanno giorno e notte (da sun.sun) e usano le stesse chiavi di classic.
+ * 2.3.0: chiave facoltativa `battery_style`, una scelta tra due batterie: `classic` (predefinito, la batteria di sempre) e `tank`
+ * (serbatoio di liquido: livello = SOC, verde / ambra / rosso, onda e bolle che salgono in carica e scendono in scarica, ferma a riposo),
+ * in tutti gli stili. Senza la chiave, con `classic` o con un valore non valido la batteria è quella di sempre (stesso HTML della 2.2.1). */
+const CE_VERSION = "2.3.0";
 const CE_HUD_STYLES = { modern: "futuristic", military: "military", futuristic: "futuristic" };
 const CE_ESC = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 
@@ -16,6 +19,69 @@ const CE_METEO = {
   sunny: "soleggiato", windy: "ventoso", "windy-variant": "ventoso",
 };
 const CE_GIORNI = ["domenica", "lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato"];
+// ===== 2.3.0: battery_style = classic (predefinito) | tank; solo "tank" esatto accende il serbatoio, il resto è classic =====
+// Solo CSS per il movimento (nessun timer); con prefers-reduced-motion niente onde né bolle. Nessun valore dall'utente entra nell'HTML.
+const TSC_TANK_ON = (c) => !!c && c.battery_style === "tank";
+const TSC_TANK_CSS = `
+  .tk .wv, .tk .bb { display: none; }
+  .tk.chg .wv, .tk.dis .wv, .tk.chg .bb, .tk.dis .bb { display: inline; }
+  .tk.chg .flat, .tk.dis .flat { display: none; }
+  .tk-l { transition: transform 1.4s cubic-bezier(.3,.7,.3,1); }
+  .tk-l.off { opacity: 0; }
+  .tk .wv1 { animation: tkw 2.2s linear infinite; }
+  .tk .wv2 { animation: tkw 3.6s linear infinite reverse; }
+  .tk.dis .wv1 { animation-direction: reverse; }
+  .tk.dis .wv2 { animation-direction: normal; }
+  .tk.chg .bb circle { animation: tkup var(--du, 2.6s) ease-in infinite; }
+  .tk.dis .bb circle { animation: tkdn var(--du, 2.6s) ease-in infinite; }
+  @keyframes tkw { to { transform: translateX(var(--tkp)); } }
+  @keyframes tkup { 0% { transform: translateY(var(--tkd)); opacity: 0; } 15%, 80% { opacity: .9; } 100% { transform: translateY(0); opacity: 0; } }
+  @keyframes tkdn { 0% { transform: translateY(0); opacity: 0; } 20%, 85% { opacity: .9; } 100% { transform: translateY(var(--tkd)); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .tk *, .tk { animation: none !important; transition: none !important; } .tk .bb { display: none !important; } }`;
+// o: area interna del liquido {x, y, w, h, r}, g: {G, A, R, N} = [colore alto, colore basso, opacità alto, opacità basso], crest: colore della cresta
+function tscTankSvg(o) {
+  const { x, y, w, h, r } = o, P = w / 2, f = (n) => +n.toFixed(2);
+  const wave = (amp, ph) => {
+    let d = `M${f(x - 2 * P + ph)} ${y}`;
+    for (let i = 0; i < 6; i++) d += ` q${f(P / 4)} ${-amp} ${f(P / 2)} 0 t${f(P / 2)} 0`;
+    return `${d} V${y + h + 12} H${f(x - 2 * P + ph)} Z`;
+  };
+  const crest = (amp, ph) => { let d = `M${f(x - 2 * P + ph)} ${y}`; for (let i = 0; i < 6; i++) d += ` q${f(P / 4)} ${-amp} ${f(P / 2)} 0 t${f(P / 2)} 0`; return d; };
+  const gr = Object.keys(o.g).map((k) => { const [a, b, oa, ob] = o.g[k]; return `<linearGradient id="tk-g${k}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}" stop-opacity="${oa}"/><stop offset="1" stop-color="${b}" stop-opacity="${ob}"/></linearGradient>`; }).join("");
+  const bub = [[.18, 2.2, 0, 2.4], [.42, 1.5, -.9, 2.9], [.66, 2.6, -1.7, 2.2], [.84, 1.3, -.4, 3.3], [.3, 1.2, -2.2, 2.7], [.55, 1.8, -1.3, 3.6]]
+    .map(([px, rr, dl, du]) => `<circle cx="${f(x + px * w)}" cy="${y + 5}" r="${rr}" fill="${o.bub}" style="animation-delay:${dl}s;--du:${du}s"/>`).join("");
+  const ticks = [.25, .5, .75].map((q) => `<path d="M${x + w - 9} ${f(y + h - q * h)}h7" stroke="${o.tick}" stroke-width="1.3" stroke-linecap="round"/>`).join("");
+  return `<defs><clipPath id="tk-c"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}"/></clipPath>${gr}</defs>
+<g id="tk" class="tk idle" style="--tkp:${f(P)}px">
+<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${o.bg}"/>
+<g clip-path="url(#tk-c)"><g id="tk-l" class="tk-l off" style="transform:translateY(${h}px)">
+<path class="wv wv2 lq" d="${wave(2.2, P / 2)}" fill="url(#tk-gN)" opacity=".5"/>
+<g class="wv wv1"><path class="lq" d="${wave(3, 0)}" fill="url(#tk-gN)"/><path d="${crest(3, 0)}" fill="none" stroke="${o.crest}" stroke-width="1.4" opacity=".8"/></g>
+<rect class="flat lq" x="${x}" y="${y}" width="${w}" height="${h + 12}" fill="url(#tk-gN)"/>
+<rect class="flat" x="${x}" y="${y}" width="${w}" height="1.6" fill="${o.crest}" opacity=".8"/>
+<g class="bb" id="tk-bb">${bub}</g>
+</g></g>
+${ticks}
+<rect x="${x + 4}" y="${y + 6}" width="${f(w * 0.13)}" height="${h - 12}" rx="${f(w * 0.065)}" fill="#fff" opacity="${o.shine}"/>
+</g>`;
+}
+// Livello colore: rosso a 20% o meno (o, in scarica, entro 10 punti dallo stacco), ambra fino al 50%, verde sopra; N = nessun dato.
+const tscTankLvl = (soc, vicino) => (soc === null ? "N" : soc <= 20 || vicino ? "R" : soc <= 50 ? "A" : "G");
+// card._tkO = geometria usata da tscTankSvg; mode: chg | dis | idle. Aggiorna il DOM solo se qualcosa è cambiato.
+function tscTankSet(card, soc, mode, lvl) {
+  const o = card._tkO, R = card.shadowRoot, k = `${soc}|${mode}|${lvl}`;
+  if (!o || !R || card._tkK === k) return;
+  const tk = R.getElementById("tk"), l = R.getElementById("tk-l"), bb = R.getElementById("tk-bb");
+  if (!tk || !l || !bb) return;
+  card._tkK = k;
+  const p = soc === null ? 0 : Math.max(0, Math.min(100, soc)) / 100, empty = p <= 0;
+  tk.setAttribute("class", `tk ${empty ? "idle" : mode}`);
+  l.classList.toggle("off", empty);
+  l.style.transform = `translateY(${((1 - p) * o.h).toFixed(1)}px)`;
+  bb.style.setProperty("--tkd", `${Math.max(0, p * o.h - 8).toFixed(1)}px`);
+  R.querySelectorAll("#tk .lq").forEach((e) => e.setAttribute("fill", `url(#tk-g${lvl})`));
+}
+
 const CE_MESI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
 
 class TotalSolarCard extends HTMLElement {
@@ -127,6 +193,11 @@ class TotalSolarCard extends HTMLElement {
   _build() {
     if (!this.shadowRoot) this.attachShadow({ mode: "open" });
     const _cm = [...this.shadowRoot.children].filter((n) => n.localName === "card-mod");
+    // 2.3.0: battery_style: tank -> serbatoio di liquido al posto della batteria
+    const tk = TSC_TANK_ON(this._config);
+    this._tkK = null;
+    this._tkO = tk ? { x: 805, y: 326, w: 50, h: 120, r: 11, bg: "rgba(228,231,246,.55)", crest: "#ffffff", bub: "rgba(255,255,255,.85)", tick: "rgba(42,42,58,.45)", shine: .4,
+      g: { G: ["#8ce99a", "#2f9e44", 1, 1], A: ["#ffd43b", "#f08c00", 1, 1], R: ["#ffa8a8", "#e03131", 1, 1], N: ["#dee2e6", "#adb5bd", 1, 1] } } : null;
     this.shadowRoot.innerHTML = `
 <style>
   :host { display:block; }
@@ -210,7 +281,9 @@ class TotalSolarCard extends HTMLElement {
   .money.on { display:block; }
   #m-grid { left:17%; top:66%; background:rgba(255,59,92,.12); border:.15cqw solid #ff3b5c; color:#c9184a; box-shadow:0 0 1.2cqw rgba(255,59,92,.35); }
   #m-sun { left:72.5%; top:38%; background:rgba(46,232,108,.13); border:.15cqw solid #2EE86C; color:#2b8a3e; box-shadow:0 0 1.2cqw rgba(46,232,108,.35); }
-  #sun-orb.on { animation: pulse 4s ease-in-out infinite; transform-origin: 500px 130px; transform-box: view-box; }
+  #sun-orb.on { animation: pulse 4s ease-in-out infinite; transform-origin: 500px 130px; transform-box: view-box; }${tk ? TSC_TANK_CSS + `
+  #bat-soc { font-size: 1.75cqw !important; font-weight: 700 !important; padding: .1cqw .6cqw; border-radius: 1cqw; background: rgba(255,255,255,.88); box-shadow: 0 .15cqw .5cqw rgba(42,42,58,.2); }
+  @container (max-width: 560px) { #bat-soc { font-size: 2.5cqw !important; padding: .1cqw .7cqw; } }` : ""}
 </style>
 <ha-card><div class="wrap">
 <div id="sky"></div>
@@ -272,9 +345,14 @@ class TotalSolarCard extends HTMLElement {
   <!-- Inverter -->
   <rect x="670" y="354" width="80" height="72" rx="14" fill="rgba(255,255,255,.92)" stroke="#2a2a3a" stroke-width="2.2"/>
   <!-- Batteria -->
-  <rect x="818" y="320" width="24" height="10" rx="3" fill="#2a2a3a" opacity=".75"/>
+  ${tk ? `<path d="M808 450l-5 9h54l-5-9" fill="#d5d8e6" stroke="#2a2a3a" stroke-width="2" stroke-linejoin="round"/>
+  <rect x="813" y="310" width="34" height="13" rx="4" fill="#2a2a3a" opacity=".8"/><rect x="824" y="304" width="12" height="7" rx="2" fill="#2a2a3a" opacity=".6"/>
+  <rect x="800" y="321" width="60" height="130" rx="16" fill="rgba(255,255,255,.85)"/>
+  ${tscTankSvg(this._tkO)}
+  <rect x="800" y="321" width="60" height="130" rx="16" fill="none" stroke="#2a2a3a" stroke-width="2.2"/>
+  <rect x="793" y="375" width="8" height="10" rx="2" fill="#6c6f86"/><rect x="793" y="399" width="8" height="10" rx="2" fill="#6c6f86"/>` : `<rect x="818" y="320" width="24" height="10" rx="3" fill="#2a2a3a" opacity=".75"/>
   <rect x="800" y="330" width="60" height="120" rx="16" fill="rgba(255,255,255,.85)" stroke="#2a2a3a" stroke-width="2.2"/>
-  <g clip-path="url(#batClip)"><rect id="bat-fill" x="806" y="444" width="48" height="0" fill="url(#batG)"/></g>
+  <g clip-path="url(#batClip)"><rect id="bat-fill" x="806" y="444" width="48" height="0" fill="url(#batG)"/></g>`}
 </svg>
 <div id="veil"></div>
 
@@ -446,11 +524,17 @@ class TotalSolarCard extends HTMLElement {
 
     // Batteria
     this._set("bat-soc", soc === null ? "—" : `${Math.round(soc)}%`);
+    if (this._tkO) {
+      const tch = chg >= TH, tdi = !tch && dis >= TH;
+      const tst = typeof c.shutdown_soc === "number" ? c.shutdown_soc : this._num(c.shutdown_soc);
+      tscTankSet(this, soc, tch ? "chg" : tdi ? "dis" : "idle", tscTankLvl(soc, tdi && soc !== null && tst !== null && soc <= tst + 10));
+    } else {
     const fill = this.shadowRoot.getElementById("bat-fill");
     const hgt = Math.max(0, Math.min(100, soc || 0)) * 1.08;
     fill.setAttribute("y", String(444 - hgt));
     fill.setAttribute("height", String(hgt));
     fill.setAttribute("fill", (soc || 0) <= 20 ? "url(#batR)" : "url(#batG)");
+    }
     let st, bw;
     if (chg >= TH) { st = "in carica"; bw = chg; }
     else if (dis >= TH) { st = "in scarica"; bw = dis; }
@@ -723,7 +807,7 @@ ${T(872, 506, "n b", 9.5, P.warn, "", 'text-anchor="middle" id="bout"')}
 <rect x="918" y="389" width="24" height="11" rx="1" id="bcapr" fill="${P.ok}" opacity=".85"/>
 <rect x="900" y="400" width="60" height="180" rx="4" fill="${P.bat}" stroke="${P.ok}" stroke-width="2" id="bbody"/>
 <rect x="900" y="584" width="60" height="7" fill="url(#hz)"/>
-<g id="segs">${seg}</g>
+${P.tank ? tscHudTank(P, true) : `<g id="segs">${seg}</g>`}
 ${T(930, 532, "n", 18, "#03140c", "—", 'text-anchor="middle" font-weight="900" id="bsoc"')}
 ${T(985, 420, "h", 13, P.dim, "BATTERIA", 'letter-spacing="3"')}
 <text x="985" y="462" class="n" font-size="36" fill="${P.tx}"><tspan id="bv-n">—</tspan><tspan id="bv-u" font-size="16" fill="${P.dim}" dx="5"></tspan></text>
@@ -838,7 +922,7 @@ ${T(872, 506, "n b", 9.5, P.warn, "", 'text-anchor="middle" id="bout"')}
 <rect x="918" y="389" width="24" height="11" rx="3" id="bcapr" fill="${P.ok}" opacity=".85"/>
 <rect x="900" y="400" width="60" height="180" rx="${mil ? 4 : 12}" fill="${P.bat}" stroke="${P.ok}" stroke-width="2" filter="url(#g)" id="bbody"/>
 ${mil ? `<path d="M900 586h60" stroke="${P.warn}" stroke-width="6" stroke-dasharray="6 6" opacity=".8"/>` : ""}
-<g id="segs">${seg}</g>
+${P.tank ? tscHudTank(P, mil) : `<g id="segs">${seg}</g>`}
 ${T(930, 532, "n", 18, "#03140c", "—", 'text-anchor="middle" font-weight="900" id="bsoc"')}
 ${T(985, 420, "h", 12, P.dim, "BATTERIA", `letter-spacing="${hs - 1}" font-weight="700"`)}
 <text x="985" y="462" class="n" font-size="36" fill="${P.tx}"><tspan id="bv-n">—</tspan><tspan id="bv-u" font-size="16" fill="${P.dim}" dx="5"></tspan></text>
@@ -855,6 +939,11 @@ ${T(1014, 589, "s", 13, P.dim, "", 'id="ch-sub"')}</g>
 ${T(930, 616, "s", 13, P.dim, "PRODOTTO OGGI", 'text-anchor="middle" letter-spacing="1"')}
 ${T(930, 640, "n b", 18, P.sun, "—", 'text-anchor="middle" id="prod" filter="url(#g)"')}
 </svg>`;
+}
+
+// 2.3.0: serbatoio negli stili HUD (dentro il corpo batteria 900-960 × 400-580) con targhetta scura sotto la percentuale
+function tscHudTank(P, mil) {
+  return `${tscTankSvg(P.tank)}<rect x="905" y="513" width="50" height="26" rx="${mil ? 2 : 7}" fill="${P.bat}" fill-opacity=".82" stroke="${P.line}" stroke-opacity=".35"/>`;
 }
 
 class TotalSolarCardHud extends HTMLElement {
@@ -888,7 +977,11 @@ class TotalSolarCardHud extends HTMLElement {
 
   _build() {
     const mil = this._config.style === "military";
-    const P = this._P = TSC_HUD_S[mil ? "military" : "futuristic"];
+    const P0 = TSC_HUD_S[mil ? "military" : "futuristic"];
+    // 2.3.0: battery_style: tank -> copia della tavolozza con la geometria del serbatoio (la tavolozza comune non cambia)
+    const P = this._P = TSC_TANK_ON(this._config) ? { ...P0, tank: { x: 903, y: 403, w: 54, h: 174, r: mil ? 2 : 9, bg: P0.bat, crest: mil ? "#e9ffe9" : "#eaffff", bub: "rgba(255,255,255,.75)", tick: `${P0.line}88`, shine: mil ? .08 : .14,
+      g: { G: [P0.ok, P0.ok, .95, .45], A: [P0.warn, P0.warn, .95, .45], R: [P0.bad, P0.bad, .95, .45], N: [P0.dim, P0.dim, .5, .25] } } } : P0;
+    this._tkO = P.tank || null; this._tkK = null;
     this._mil = mil;
     if (!this.shadowRoot) this.attachShadow({ mode: "open" });
     this.shadowRoot.innerHTML = `<style>
@@ -913,7 +1006,7 @@ class TotalSolarCardHud extends HTMLElement {
       .ap .nm{font:${P.sw} 1.1cqw ${P.s};color:${P.dim};margin-top:.4cqw;white-space:nowrap;line-height:1.1;max-width:7.5cqw;overflow:hidden;text-overflow:ellipsis}
       .ap .vl{font:700 1.02cqw ${P.n};color:${P.tx};line-height:1.4}
       .ap.top .ci{border-color:${P.act};box-shadow:0 0 1.2cqw ${P.act}99;color:${P.act}}
-      .ap.top .nm,.ap.top .vl{color:${P.act}}
+      .ap.top .nm,.ap.top .vl{color:${P.act}}${P.tank ? TSC_TANK_CSS : ""}
     </style><ha-card><div class="wrap">${mil ? tscHudSvgMil(P) + '<div class="scan"></div>' : tscHudSvg(P, false)}<div id="apps"></div></div></ha-card>`;
     this._built = true; this._apKey = ""; this._clock();
     this.shadowRoot.getElementById("apps").addEventListener("click", (e) => {
@@ -989,6 +1082,12 @@ class TotalSolarCardHud extends HTMLElement {
     const vicino = scarica && soc !== null && stacco !== null && soc <= stacco + 10;
     const bcol = (soc !== null && soc <= 20) || vicino ? P.bad : P.ok;
     const lv = Math.max(0, Math.min(100, soc || 0)) / 10;
+    if (this._tkO) {
+      const tl = tscTankLvl(soc, vicino), tc = { G: P.ok, A: P.warn, R: P.bad, N: P.dim }[tl];
+      tscTankSet(this, soc, chg >= TH ? "chg" : scarica ? "dis" : "idle", tl);
+      this._a("bbody", "stroke", tc); this._a("bcapr", "fill", tc);
+      this._t("bsoc", soc === null ? "—" : `${Math.round(soc)}%`); this._a("bsoc", "fill", P.tx);
+    } else {
     for (let i = 0; i < 10; i++) {
       const s = $(`s${i}`); const full = i < Math.floor(lv), part = !full && i < lv;
       s.setAttribute("fill", full || part ? bcol : "none"); s.setAttribute("stroke", full || part ? "none" : bcol);
@@ -997,6 +1096,7 @@ class TotalSolarCardHud extends HTMLElement {
     this._a("bbody", "stroke", bcol); this._a("bcapr", "fill", bcol);
     this._t("bsoc", soc === null ? "—" : `${Math.round(soc)}%`);
     this._a("bsoc", "fill", lv >= 3 ? "#03140c" : P.tx);
+    }
     let st, bw; if (chg >= TH) { st = "IN CARICA"; bw = chg; } else if (dis >= TH) { st = "IN SCARICA"; bw = dis; } else { st = "A RIPOSO"; bw = 0; }
     const [bn, bu] = this._big(bw); this._t("bv-n", bn); this._t("bv-u", bu);
     this._t("bst", st); this._a("bst", "fill", chg >= TH ? P.ok : dis >= TH ? P.warn : P.dim);

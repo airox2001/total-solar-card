@@ -11,7 +11,8 @@ and **what the solar panels are saving you and the grid is costing you, in € p
 
 > **Renamed in 2.0.0.** Until 1.2.0 this card was called *Solar Flow Card*, with the file `casa-energia-card.js`
 > and the type `custom:casa-energia-card`. That old type still works: the card registers it as an alias,
-> so dashboards made with an older version keep working without changes.
+> so dashboards made with an older version keep working without changes. The old file `casa-energia-card.js` was
+> removed from the repository in 2.2.x: the alias lives in `total-solar-card.js`, the only file you need.
 
 *Italiano più sotto ⬇️*
 
@@ -53,6 +54,41 @@ battery_charge: sensor.battery_charge_power
 battery_discharge: sensor.battery_discharge_power
 weather: weather.home
 price: 0.30
+```
+
+## Choose your battery (new in 2.3.0)
+
+The battery on the card comes in two looks. You choose one with `battery_style`; both work in every style
+(`classic`, `modern`, `military`) and use the same battery options.
+
+| `battery_style` | What you get |
+|---|---|
+| `classic` (default) | **The usual battery**, exactly as in 2.2: a battery outline that fills up with the charge level |
+| `tank` | **A liquid tank**: the level of the liquid is the charge, the surface moves while the battery charges or discharges |
+
+![Left the classic battery, right the liquid tank: charging, resting and discharging](images/battery-styles.png)
+
+**`classic`** is what you get when you leave `battery_style` out, so existing dashboards do not change.
+
+**`tank`** draws the battery as a tank of liquid:
+
+- the liquid level is the battery level (`battery_soc`), with the percentage on a label you can always read;
+- the colour follows the charge: **green** above 50 %, **amber** from 21 to 50 %, **red** at 20 % or less, and also red
+  while discharging within 10 points of `shutdown_soc`; empty tank with «—» when the level is unknown (grey outline in modern/military);
+- while **charging** the surface waves and bubbles rise, while **discharging** they sink, at **rest** the liquid is still;
+- with *reduce motion* turned on in the system settings the liquid stays still.
+
+Write the value in lower case. Any other value (or a typo) shows the `classic` battery.
+The card has no visual editor: set `battery_style` in YAML (Add card → Manual, or *Show code editor*).
+
+```yaml
+type: custom:total-solar-card
+battery_style: tank       # or classic (default)
+pv: sensor.pv_power
+load: sensor.load_power
+battery_soc: sensor.battery_soc
+battery_charge: sensor.battery_charge_power
+battery_discharge: sensor.battery_discharge_power
 ```
 
 ## Day and night
@@ -111,8 +147,8 @@ On Home Assistant 2026.11 and newer HACS is built in: you find it under **Settin
 ### Upgrading from 1.2.0 (Solar Flow Card)
 
 - Your cards with `type: custom:casa-energia-card` keep working: you do not need to edit them.
-- Load **only one** of the two files as a resource. With a manual install, change the resource
-  `/local/casa-energia-card.js` to `/local/total-solar-card.js`.
+- `total-solar-card.js` is the only file (the old `casa-energia-card.js` was removed in 2.2.x). With a manual install,
+  change the resource `/local/casa-energia-card.js` to `/local/total-solar-card.js`.
 - If you added the old link `https://github.com/airox2001/solar-flow-card` to HACS, GitHub forwards it to the new address.
   If HACS does not show the update, remove the old custom repository and install *Total Solar Card* from the HACS catalog.
 
@@ -149,6 +185,7 @@ The house total is `load + grid`.
 | Option | Default | Meaning |
 |---|---|---|
 | `style` | `classic` | Look of the card: `classic`, `modern` or `military` (see *Styles*). Any other value shows `classic` |
+| `battery_style` | `classic` | Look of the battery: `classic` (the usual battery) or `tank` (liquid tank), see *Choose your battery*. Any other value shows `classic` |
 | `pv` | required | Solar power sensor (W) |
 | `load` | required | Power the inverter delivers to the house (W) |
 | `grid` | — | Power taken from the grid (W) |
@@ -245,7 +282,7 @@ SIL Open Font License 1.1, see [OFL.txt](OFL.txt). The other texts use fonts alr
 Scheda animata per Home Assistant che mostra da dove arriva la corrente di casa e dove va: **sole, rete, batteria e casa**,
 con il meteo dal vivo, gli elettrodomestici accesi e quanto ti fa risparmiare il fotovoltaico (o ti costa la rete) in € all'ora.
 
-**Nome nuovo dalla 2.0.0:** fino alla 1.2.0 si chiamava *Solar Flow Card* (file `casa-energia-card.js`).
+**Nome nuovo dalla 2.0.0:** fino alla 1.2.0 si chiamava *Solar Flow Card* (file `casa-energia-card.js`, tolto dalla repo nella 2.2.x).
 Il vecchio `type: custom:casa-energia-card` funziona ancora, quindi le plance già fatte non vanno toccate.
 Per le schede nuove usa `type: custom:total-solar-card`.
 
@@ -253,6 +290,12 @@ Per le schede nuove usa `type: custom:total-solar-card`.
 (*Stacco al 12%*, il tempo e l'ora), e cambia con il consumo del momento; diventa rosso a 10 punti dallo stacco.
 In carica resta il tempo per arrivare al 100%. Opzioni nuove: `discharge_time` (un sensore di testo, ad esempio il
 sensore template qui sopra) e `shutdown_soc` (un numero o un'entità con la soglia di stacco dell'inverter).
+
+**Novità della 2.3.0: scegli la batteria.** Con la chiave `battery_style` scegli tra due batterie, in tutti gli stili:
+`classic` (predefinito, la batteria di sempre) oppure `tank` (serbatoio di liquido: il livello è la carica, il colore è verde
+sopra il 50 %, ambra dal 21 al 50 %, rosso al 20 % o meno e in scarica entro 10 punti dallo stacco; in carica l'onda e le bolle
+salgono, in scarica scendono, a riposo il liquido è fermo). Senza la chiave, o con un valore diverso da `classic`/`tank`,
+la batteria resta quella di sempre. La scelta si fa in YAML (la scheda non ha un editor visuale).
 
 **Novità della 2.2.0: tre stili.** Con la chiave `style` scegli `classic` (predefinito, l'aspetto di sempre),
 `modern` (pannello scuro al neon) o `military` (quadro di comando verde oliva). Le opzioni sono le stesse per tutti e tre;
@@ -262,7 +305,7 @@ nel file (licenza SIL OFL 1.1, vedi `OFL.txt`): nessuna richiesta a Google Fonts
 
 **Installazione:** apri HACS (da Home Assistant 2026.11 è in Impostazioni → Marketplace) → cerca **Total Solar Card** → **Scarica** → ricarica il browser.
 A mano: copia `total-solar-card.js` in `/config/www/` e aggiungi la risorsa `/local/total-solar-card.js` (modulo JavaScript).
-Tieni caricato **un solo** file: se avevi `/local/casa-energia-card.js`, sostituiscilo.
+Serve solo `total-solar-card.js`: se avevi la risorsa `/local/casa-energia-card.js`, sostituiscila.
 Se `pv` o `load` non esistono, la scheda scrive «Entità non trovata: `<id>`» e si riprende da sola quando l'entità compare.
 
 **Configurazione:** nella dashboard Aggiungi scheda → Manuale, poi incolla:
@@ -279,6 +322,7 @@ shutdown_soc: 12
 weather: weather.home
 price: 0.30
 style: military          # oppure classic (predefinito) o modern
+battery_style: tank      # oppure classic (predefinito)
 ```
 
 ## License
