@@ -228,6 +228,8 @@ appliances:
 - card-mod styles are kept when the card redraws. In `modern` and `military` the card draws its own frame and background, so card-mod has little to change there.
 - In `modern` and `military` an appliance without `name` shows only its watts; give each appliance a `name`.
 - The cutoff box appears only while the battery is discharging (from 15 W) and `discharge_time` exists; without `discharge_time` the card works as before.
+- If `pv` or `load` does not exist (a typo, a renamed sensor), the card says **Entità non trovata: `<id>`**
+  (**Entity not found: `<id>`** when Home Assistant is not in Italian) and recovers by itself when the entity appears.
 - The template above is an estimate: it assumes the house keeps using the same power. Inverters often keep a small reserve, so the real cutoff can come a little earlier or later.
 
 ## Fonts
@@ -261,6 +263,7 @@ nel file (licenza SIL OFL 1.1, vedi `OFL.txt`): nessuna richiesta a Google Fonts
 **Installazione:** apri HACS (da Home Assistant 2026.11 è in Impostazioni → Marketplace) → cerca **Total Solar Card** → **Scarica** → ricarica il browser.
 A mano: copia `total-solar-card.js` in `/config/www/` e aggiungi la risorsa `/local/total-solar-card.js` (modulo JavaScript).
 Tieni caricato **un solo** file: se avevi `/local/casa-energia-card.js`, sostituiscilo.
+Se `pv` o `load` non esistono, la scheda scrive «Entità non trovata: `<id>`» e si riprende da sola quando l'entità compare.
 
 **Configurazione:** nella dashboard Aggiungi scheda → Manuale, poi incolla:
 
@@ -273,7 +276,7 @@ battery_soc: sensor.batteria
 battery_discharge: sensor.potenza_scarica_batteria
 discharge_time: sensor.tempo_allo_stacco   # sensore template, vedi sopra
 shutdown_soc: 12
-weather: weather.casa
+weather: weather.home
 price: 0.30
 style: military          # oppure classic (predefinito) o modern
 ```

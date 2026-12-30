@@ -1,5 +1,5 @@
 /* casa-energia-card — scheda flusso energia (Sole / Rete / Batteria / Casa) */
-const CE_VERSION = "1.2.2";
+const CE_VERSION = "1.2.3";
 const CE_ESC = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 
 const CE_METEO = {
@@ -14,9 +14,9 @@ const CE_MESI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "
 class CasaEnergiaCard extends HTMLElement {
   static getStubConfig() {
     return {
-      pv: "sensor.deye_pv_power", grid: "sensor.grid_power", load: "sensor.deye_load_power",
-      battery_soc: "sensor.deye_battery", battery_charge: "sensor.batteria_deye_potenza_carica",
-      battery_discharge: "sensor.batteria_deye_potenza_scarica", weather: "weather.casa",
+      pv: "sensor.pv_power", grid: "sensor.grid_power", load: "sensor.load_power",
+      battery_soc: "sensor.battery_soc", battery_charge: "sensor.battery_charge_power",
+      battery_discharge: "sensor.battery_discharge_power", weather: "weather.home",
     };
   }
 
@@ -40,8 +40,31 @@ class CasaEnergiaCard extends HTMLElement {
 
   set hass(hass) {
     this._hass = hass;
+    if (this._nf(hass)) return;
     if (!this._built) this._build();
     this._update();
+  }
+
+  // 1.2.3: 'pv' o 'load' inesistente -> «Entità non trovata: <id>» dentro ha-card; si riprende da sola quando compare.
+  _nf(hass) {
+    if (!this._config) return false;
+    if (!this.shadowRoot) this.attachShadow({ mode: "open" });
+    const st = (hass && hass.states) || {}, id = [this._config.pv, this._config.load].find((e) => !st[e]);
+    let m = this.shadowRoot.getElementById("tsc-nf");
+    const others = () => [...this.shadowRoot.children].filter((n) => n !== m && n.localName !== "style" && n.localName !== "card-mod");
+    if (id) {
+      const lg = String((hass && ((hass.locale && hass.locale.language) || hass.language)) || "");
+      if (!m) {
+        m = document.createElement("ha-card"); m.id = "tsc-nf"; m.setAttribute("role", "alert");
+        m.innerHTML = '<div style="padding:16px;border-radius:inherit;background:var(--ha-card-background,var(--card-background-color,#fff));color:var(--error-color,#db4437);font-weight:600;overflow-wrap:anywhere"></div>';
+        this.shadowRoot.appendChild(m);
+      }
+      others().forEach((n) => { n.style.display = "none"; });
+      m.firstChild.textContent = `${lg && !lg.startsWith("it") ? "Entity not found" : "Entità non trovata"}: ${id}`;
+      return true;
+    }
+    if (m) { m.remove(); m = null; others().forEach((n) => { n.style.display = ""; }); }
+    return false;
   }
 
   _num(id) {
